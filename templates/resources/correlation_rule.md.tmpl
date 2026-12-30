@@ -1,0 +1,59 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.ProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+A correlation rule of Keep: alerts that match `cel_query` are grouped into an
+incident, per `grouping_criteria`, within a time window.
+
+## Requirements and limits
+
+- **The API key needs the `admin` role.** Creating, updating and deleting rules
+  needs it; the `noc` role is read-only for rules (HTTP 403 on apply).
+- **`sql_query` is a JSON string, optional.** Keep's UI builds a `sqlQuery` next
+  to the CEL from its query builder and the API requires it (a non-empty `sql`
+  and a `params` object). In Keep 0.55.0 nothing reads it back: the rules engine
+  evaluates only `cel_query`, and the UI rebuilds its query builder from the CEL
+  syntax tree the API returns. It cannot be derived from the CEL in general
+  (the UI produces both from one query-builder tree, not one from the other), so
+  the provider does not guess: set it with `jsonencode()` to keep the value the
+  UI would store, or leave it out and the provider sends the placeholder
+  `{"params":{},"sql":"1 = 1"}`, which the attribute then shows.
+- **`timeframe_seconds` is always seconds.** `time_unit` only tells Keep's UI
+  which unit to show it in (`900` with `minutes` is a 15 minute window).
+- **Changing `group_description` replaces the rule.** `PUT /v2/rules/{id}` of
+  Keep 0.55.0 does not update it, so an in-place update would silently do
+  nothing. Every other argument is updated in place.
+- Keep has no "get one rule" route: the provider reads `GET /v2/rules` and picks
+  the rule by id. A rule that is no longer listed (deleted in the UI) is removed
+  from the state, so the next plan creates it again.
+
+## Example Usage
+
+{{tffile "examples/resources/keep_correlation_rule/resource.tf"}}
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Behaviour
+
+- Create: `POST /v2/rules`. Update: `PUT /v2/rules/{id}`. Delete:
+  `DELETE /v2/rules/{id}` (Keep marks the rule deleted; a rule that is already
+  gone is not an error).
+- The names of a rule differ between the request (`ruleName`, `celQuery`,
+  `timeframeInSeconds`, `timeUnit`, `groupingCriteria`, ...) and `GET /v2/rules`
+  (`name`, `definition_cel`, `timeframe`, `timeunit`, `grouping_criteria`,
+  `definition`, ...). The provider maps them explicitly; the table is at the top
+  of `internal/provider/rule_mapping.go`.
+- Text arguments that are not set are not sent (Keep rejects an explicit null)
+  and are null in the state.
+
+## Import
+
+Import by rule id (the `id` of the rule in `GET /v2/rules`). Everything is read
+back from the server.
+
+{{ codefile "shell" "examples/resources/keep_correlation_rule/import.sh" }}
