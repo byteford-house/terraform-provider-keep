@@ -21,7 +21,7 @@ import (
 // Test fixture. It is made up for these tests and belongs to no real server.
 const testKey = "unit-test-key-9c1e47ab5d20f8b3"
 
-// fakeKeep is a stub of /v2/rules, /mapping and /workflows with the behaviour
+// fakeKeep is a stub of /rules, /mapping and /workflows with the behaviour
 // of Keep 0.55.0 (keep/api/routes/rules.py, mapping.py, workflows.py,
 // keep/api/core/db.py). The rules:
 //
@@ -96,7 +96,7 @@ func (f *fakeKeep) find(id string) map[string]any {
 	return nil
 }
 
-// seed stores a rule exactly as given (a GET /v2/rules element).
+// seed stores a rule exactly as given (a GET /rules element).
 func (f *fakeKeep) seed(rule map[string]any) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -172,7 +172,7 @@ func (f *fakeKeep) handle(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch {
-	case r.URL.Path == "/v2/rules" && r.Method == http.MethodGet:
+	case r.URL.Path == "/rules" && r.Method == http.MethodGet:
 		out := make([]map[string]any, 0, len(f.rules))
 		for _, rule := range f.rules {
 			rule := cloneMap(rule)
@@ -183,7 +183,7 @@ func (f *fakeKeep) handle(w http.ResponseWriter, r *http.Request) {
 		}
 		f.reply(w, http.StatusOK, out)
 
-	case r.URL.Path == "/v2/rules" && r.Method == http.MethodPost:
+	case r.URL.Path == "/rules" && r.Method == http.MethodPost:
 		body, ok := f.readBody(w, r)
 		if !ok {
 			return
@@ -194,8 +194,8 @@ func (f *fakeKeep) handle(w http.ResponseWriter, r *http.Request) {
 		f.rules = append(f.rules, rule)
 		f.reply(w, http.StatusOK, rule)
 
-	case strings.HasPrefix(r.URL.Path, "/v2/rules/") && (r.Method == http.MethodPut || r.Method == http.MethodDelete):
-		id := strings.TrimPrefix(r.URL.Path, "/v2/rules/")
+	case strings.HasPrefix(r.URL.Path, "/rules/") && (r.Method == http.MethodPut || r.Method == http.MethodDelete):
+		id := strings.TrimPrefix(r.URL.Path, "/rules/")
 		idx := -1
 		for i, rule := range f.rules {
 			if rule["id"] == id {

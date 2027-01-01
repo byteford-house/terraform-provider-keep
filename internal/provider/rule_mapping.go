@@ -15,7 +15,7 @@ import (
 // The field names of a rule in the three places it appears. They differ, and
 // the mapping is explicit (toDTO, applyAPI) rather than derived:
 //
-//	Terraform attribute        create/update body (RuleCreateDto)   GET /v2/rules, POST and PUT answer (Rule)
+//	Terraform attribute        create/update body (RuleCreateDto)   GET /rules, POST and PUT answer (Rule)
 //	name                       ruleName                             name
 //	sql_query                  sqlQuery                             definition
 //	cel_query                  celQuery                             definition_cel
@@ -39,7 +39,7 @@ import (
 // Source: keep/api/routes/rules.py (RuleCreateDto, create_rule, update_rule)
 // and keep/api/models/db/rule.py (Rule) at Keep v0.55.0.
 
-// ruleDTO is the body of POST /v2/rules and PUT /v2/rules/{id}. Optional text
+// ruleDTO is the body of POST /rules and PUT /rules/{id}. Optional text
 // fields are omitted when unset, not sent as null: RuleCreateDto declares them
 // as plain `str = None`, which pydantic v2 does not accept as an explicit null.
 type ruleDTO struct {
@@ -61,7 +61,7 @@ type ruleDTO struct {
 	Assignee               *string         `json:"assignee,omitempty"`
 }
 
-// apiRule is one rule as GET /v2/rules lists it (the Rule table model of Keep,
+// apiRule is one rule as GET /rules lists it (the Rule table model of Keep,
 // snake_case). POST and PUT answer with the same shape. Fields the provider
 // does not use (tenant_id, updated_by, distribution, definition_cel_ast...) are
 // left out.

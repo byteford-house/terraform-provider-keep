@@ -47,10 +47,10 @@ func (p *keepProvider) Metadata(_ context.Context, _ provider.MetadataRequest, r
 
 func (p *keepProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manage the correlation rules, mapping rules and workflows of a Keep (keephq) alert management server through its API (`/v2/rules`, `/mapping` and `/workflows`). Tested against Keep 0.55.0.",
+		Description: "Manage the correlation rules, mapping rules and workflows of a Keep (keephq) alert management server through its API (`/rules`, `/mapping` and `/workflows`). Tested against Keep 0.55.0.",
 		Attributes: map[string]schema.Attribute{
 			"endpoint": schema.StringAttribute{
-				Description: "Base URL of the Keep API, for example `https://keep.example.com`; the routes are `<endpoint>/v2/rules`, `<endpoint>/mapping` and `<endpoint>/workflows`. May also be set with the " + envEndpoint + " environment variable.",
+				Description: "Base URL of the Keep API, for example `https://keep.example.com`, or `https://keep.example.com/v2` when a reverse proxy serves the API under a path; the routes are `<endpoint>/rules`, `<endpoint>/mapping` and `<endpoint>/workflows`. May also be set with the " + envEndpoint + " environment variable.",
 				Optional:    true,
 			},
 			"api_key": schema.StringAttribute{

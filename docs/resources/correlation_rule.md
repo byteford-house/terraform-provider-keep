@@ -2,7 +2,7 @@
 page_title: "keep_correlation_rule Resource - keep"
 subcategory: ""
 description: |-
-  A correlation rule of Keep (the rules of the Correlations page), managed through /v2/rules. A correlation rule groups the alerts that match its CEL query into an incident. The provider's API key needs the admin role to write rules. Tested against Keep 0.55.0.
+  A correlation rule of Keep (the rules of the Correlations page), managed through /rules. A correlation rule groups the alerts that match its CEL query into an incident. The provider's API key needs the admin role to write rules. Tested against Keep 0.55.0.
 ---
 
 # keep_correlation_rule (Resource)
@@ -25,10 +25,10 @@ incident, per `grouping_criteria`, within a time window.
   `{"params":{},"sql":"1 = 1"}`, which the attribute then shows.
 - **`timeframe_seconds` is always seconds.** `time_unit` only tells Keep's UI
   which unit to show it in (`900` with `minutes` is a 15 minute window).
-- **Changing `group_description` replaces the rule.** `PUT /v2/rules/{id}` of
+- **Changing `group_description` replaces the rule.** `PUT /rules/{id}` of
   Keep 0.55.0 does not update it, so an in-place update would silently do
   nothing. Every other argument is updated in place.
-- Keep has no "get one rule" route: the provider reads `GET /v2/rules` and picks
+- Keep has no "get one rule" route: the provider reads `GET /rules` and picks
   the rule by id. A rule that is no longer listed (deleted in the UI) is removed
   from the state, so the next plan creates it again.
 
@@ -87,7 +87,7 @@ resource "keep_correlation_rule" "labels_job" {
 
 - `assignee` (String) Who the incidents the rule creates are assigned to (`assignee`).
 - `create_on` (String) Whether `any` or `all` of the rule's conditions must match to create the incident (`createOn`). Defaults to `any`.
-- `group_description` (String) Description template of the incidents the rule creates (`groupDescription`). Keep 0.55.0 does not update it with `PUT /v2/rules/{id}`, so changing it replaces the rule (a new id).
+- `group_description` (String) Description template of the incidents the rule creates (`groupDescription`). Keep 0.55.0 does not update it with `PUT /rules/{id}`, so changing it replaces the rule (a new id).
 - `grouping_criteria` (List of String) Alert attributes that must all be present and equal for alerts to land in the same incident, for example `["labels.instance"]` (`groupingCriteria`). Defaults to none.
 - `incident_name_template` (String) Template for the name of the incidents the rule creates (`incidentNameTemplate`).
 - `incident_prefix` (String) Prefix of the incident names (`incidentPrefix`).
@@ -106,11 +106,11 @@ resource "keep_correlation_rule" "labels_job" {
 
 ## Behaviour
 
-- Create: `POST /v2/rules`. Update: `PUT /v2/rules/{id}`. Delete:
-  `DELETE /v2/rules/{id}` (Keep marks the rule deleted; a rule that is already
+- Create: `POST /rules`. Update: `PUT /rules/{id}`. Delete:
+  `DELETE /rules/{id}` (Keep marks the rule deleted; a rule that is already
   gone is not an error).
 - The names of a rule differ between the request (`ruleName`, `celQuery`,
-  `timeframeInSeconds`, `timeUnit`, `groupingCriteria`, ...) and `GET /v2/rules`
+  `timeframeInSeconds`, `timeUnit`, `groupingCriteria`, ...) and `GET /rules`
   (`name`, `definition_cel`, `timeframe`, `timeunit`, `grouping_criteria`,
   `definition`, ...). The provider maps them explicitly; the table is at the top
   of `internal/provider/rule_mapping.go`.
@@ -119,10 +119,10 @@ resource "keep_correlation_rule" "labels_job" {
 
 ## Import
 
-Import by rule id (the `id` of the rule in `GET /v2/rules`). Everything is read
+Import by rule id (the `id` of the rule in `GET /rules`). Everything is read
 back from the server.
 
 ```shell
-# The import id is the rule id (a UUID): GET <endpoint>/v2/rules lists them.
+# The import id is the rule id (a UUID): GET <endpoint>/rules lists them.
 terraform import keep_correlation_rule.labels_instance 0b5f2c7e-0000-4000-8000-000000000001
 ```
