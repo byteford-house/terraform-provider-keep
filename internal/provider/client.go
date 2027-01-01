@@ -20,11 +20,17 @@ const (
 	maxErrorLen    = 200
 	maxBodyLen     = 4 << 20 // GET /v2/rules returns every rule with its distribution
 
+	contentJSON = "application/json"
+	contentYAML = "application/x-yaml" // the body of the workflow routes is the raw document
+
 	// headerAPIKey is the header Keep reads an API key from
 	// (keep/identitymanager/authverifierbase.py, APIKeyHeader).
 	headerAPIKey = "X-API-KEY"
 
-	routeRules = "/v2/rules"
+	// The rules are a /v2 route; mapping rules and workflows are not.
+	routeRules     = "/v2/rules"
+	routeMapping   = "/mapping"
+	routeWorkflows = "/workflows"
 )
 
 // scrub removes the given secrets (and their JSON-escaped form, which is how a
@@ -51,7 +57,8 @@ func truncate(s string) string {
 }
 
 // apiURL checks the configured endpoint (the base URL of Keep's API; the
-// routes are <endpoint>/v2/...) and returns it without a trailing slash.
+// routes are <endpoint>/v2/rules, <endpoint>/mapping and <endpoint>/workflows)
+// and returns it without a trailing slash.
 func apiURL(endpoint string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(endpoint))
 	if err != nil {
@@ -72,7 +79,7 @@ func apiURL(endpoint string) (string, error) {
 	return u.Scheme + "://" + u.Host + strings.TrimRight(u.Path, "/"), nil
 }
 
-// apiClient talks to the rules routes of Keep's API.
+// apiClient talks to the rules, mapping and workflows routes of Keep's API.
 type apiClient struct {
 	base string
 	key  string
@@ -112,7 +119,7 @@ func describeStatus(status int, body []byte) string {
 	case status == http.StatusUnauthorized:
 		msg += " Unauthorized: Keep did not accept the api_key (wrong, revoked or not a Keep API key)"
 	case status == http.StatusForbidden:
-		msg += " Forbidden: the API key's role may not do this. Reading rules needs read access, creating, updating and deleting them needs the admin role (the noc role is read-only for rules)"
+		msg += " Forbidden: the API key's role may not do this. Reading needs read access, creating, updating and deleting rules, mapping rules and workflows needs the admin role (the noc role is read-only)"
 	case status >= 300 && status < 400:
 		return msg + ": the endpoint redirects; use the URL it redirects to (for example https://) as the endpoint"
 	}
@@ -128,12 +135,21 @@ func describeStatus(status int, body []byte) string {
 // line holds the API key: errors are scrubbed, and only the method, the route
 // and the status are logged, never a header or a body.
 func (c *apiClient) do(ctx context.Context, method, route string, in, out any) error {
+	if in == nil {
+		return c.send(ctx, method, route, "", nil, out)
+	}
+	payload, err := json.Marshal(in)
+	if err != nil {
+		return fmt.Errorf("%s %s: encoding the request: %s", method, route, scrub(err.Error(), c.key))
+	}
+	return c.send(ctx, method, route, contentJSON, payload, out)
+}
+
+// send is do with a body that is already encoded: contentType is its media
+// type, and empty when the request has no body.
+func (c *apiClient) send(ctx context.Context, method, route, contentType string, payload []byte, out any) error {
 	var body io.Reader
-	if in != nil {
-		payload, err := json.Marshal(in)
-		if err != nil {
-			return fmt.Errorf("%s %s: encoding the request: %s", method, route, scrub(err.Error(), c.key))
-		}
+	if contentType != "" {
 		body = bytes.NewReader(payload)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+route, body)
@@ -141,9 +157,9 @@ func (c *apiClient) do(ctx context.Context, method, route string, in, out any) e
 		return fmt.Errorf("%s %s: %s", method, route, scrub(err.Error(), c.key))
 	}
 	req.Header.Set(headerAPIKey, c.key)
-	req.Header.Set("Accept", "application/json")
-	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", contentJSON)
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 
 	tflog.Debug(ctx, "Keep API request", map[string]any{"method": method, "route": route})
@@ -224,6 +240,117 @@ func (c *apiClient) deleteRule(ctx context.Context, id string) error {
 	err := c.do(ctx, http.MethodDelete, routeRules+"/"+url.PathEscape(id), nil, nil)
 	if isStatus(err, http.StatusNotFound) {
 		return errRuleNotFound
+	}
+	return err
+}
+
+// errMappingNotFound is returned when the mapping rule is not (or no longer) on the server.
+var errMappingNotFound = errors.New("the mapping rule does not exist")
+
+// mappingRoute is /mapping/{id}. The id is the integer Keep assigns.
+func mappingRoute(id string) string { return routeMapping + "/" + url.PathEscape(id) }
+
+// getMapping is GET /mapping/{id}. GET /mapping lists the rules without their
+// rows (response_model_exclude=["rows"]), so the list cannot be used to read a
+// csv rule back; the by-id route returns the rows. A 404 is errMappingNotFound.
+func (c *apiClient) getMapping(ctx context.Context, id string) (apiMapping, error) {
+	var out apiMapping
+	err := c.do(ctx, http.MethodGet, mappingRoute(id), nil, &out)
+	if isStatus(err, http.StatusNotFound) {
+		return apiMapping{}, errMappingNotFound
+	}
+	return out, err
+}
+
+// createMapping is POST /mapping. The answer is the stored rule, without rows.
+func (c *apiClient) createMapping(ctx context.Context, dto mappingDTO) (apiMapping, error) {
+	var out apiMapping
+	if err := c.do(ctx, http.MethodPost, routeMapping, dto, &out); err != nil {
+		return apiMapping{}, err
+	}
+	return out, nil
+}
+
+// updateMapping is PUT /mapping/{id}. A 404 is errMappingNotFound.
+func (c *apiClient) updateMapping(ctx context.Context, id string, dto mappingDTO) error {
+	err := c.do(ctx, http.MethodPut, mappingRoute(id), dto, nil)
+	if isStatus(err, http.StatusNotFound) {
+		return errMappingNotFound
+	}
+	return err
+}
+
+// deleteMapping is DELETE /mapping/{id}. A 404 is errMappingNotFound.
+func (c *apiClient) deleteMapping(ctx context.Context, id string) error {
+	err := c.do(ctx, http.MethodDelete, mappingRoute(id), nil, nil)
+	if isStatus(err, http.StatusNotFound) {
+		return errMappingNotFound
+	}
+	return err
+}
+
+// errWorkflowNotFound is returned when the workflow is not (or no longer) on the server.
+var errWorkflowNotFound = errors.New("the workflow does not exist")
+
+// workflowRoute is /workflows/{id}[/suffix]. The id is the one Keep assigns
+// (a UUID), not the id inside the document.
+func workflowRoute(id, suffix string) string {
+	return routeWorkflows + "/" + url.PathEscape(id) + suffix
+}
+
+// createWorkflow is POST /workflows/json: the body is the YAML document as it
+// is (Keep reads the raw body, whatever the route's name says). The answer has
+// the id Keep assigns and the revision.
+func (c *apiClient) createWorkflow(ctx context.Context, document string) (apiWorkflowWrite, error) {
+	var out apiWorkflowWrite
+	if err := c.send(ctx, http.MethodPost, routeWorkflows+"/json", contentYAML, []byte(document), &out); err != nil {
+		return apiWorkflowWrite{}, err
+	}
+	return out, nil
+}
+
+// updateWorkflow is PUT /workflows/{id} with the YAML document as the body.
+// A 404 is errWorkflowNotFound.
+func (c *apiClient) updateWorkflow(ctx context.Context, id, document string) (apiWorkflowWrite, error) {
+	var out apiWorkflowWrite
+	err := c.send(ctx, http.MethodPut, workflowRoute(id, ""), contentYAML, []byte(document), &out)
+	if isStatus(err, http.StatusNotFound) {
+		return apiWorkflowWrite{}, errWorkflowNotFound
+	}
+	return out, err
+}
+
+// getWorkflow reads a workflow: the document from GET /workflows/{id}/raw (the
+// stored text, which is what the provider compares) and the revision from
+// GET /workflows/{id} (/raw does not carry it; the document that route returns
+// is reordered for the UI and is not used). A 404 is errWorkflowNotFound.
+func (c *apiClient) getWorkflow(ctx context.Context, id string) (apiWorkflow, error) {
+	var raw struct {
+		WorkflowRaw string `json:"workflow_raw"`
+	}
+	if err := c.do(ctx, http.MethodGet, workflowRoute(id, "/raw"), nil, &raw); err != nil {
+		if isStatus(err, http.StatusNotFound) {
+			return apiWorkflow{}, errWorkflowNotFound
+		}
+		return apiWorkflow{}, err
+	}
+	var meta struct {
+		Revision int64 `json:"revision"`
+	}
+	if err := c.do(ctx, http.MethodGet, workflowRoute(id, ""), nil, &meta); err != nil {
+		if isStatus(err, http.StatusNotFound) {
+			return apiWorkflow{}, errWorkflowNotFound
+		}
+		return apiWorkflow{}, err
+	}
+	return apiWorkflow{Raw: raw.WorkflowRaw, Revision: meta.Revision}, nil
+}
+
+// deleteWorkflow is DELETE /workflows/{id}. A 404 is errWorkflowNotFound.
+func (c *apiClient) deleteWorkflow(ctx context.Context, id string) error {
+	err := c.do(ctx, http.MethodDelete, workflowRoute(id, ""), nil, nil)
+	if isStatus(err, http.StatusNotFound) {
+		return errWorkflowNotFound
 	}
 	return err
 }

@@ -18,8 +18,9 @@ test:
 	$(GO) test ./...
 
 # Acceptance tests against a real Keep (needs a terraform CLI and an admin-role
-# API key). They create and delete rules named tfacc-*; point them at a throwaway
-# Keep, not at the one that runs the alerting. See README "Development".
+# API key). They create and delete rules, mapping rules and workflows named
+# tfacc-*; point them at a throwaway Keep, not at the one that runs the alerting.
+# See README "Development".
 #   KEEP_ENDPOINT=http://localhost:8080 KEEP_API_KEY=... make testacc
 testacc:
 	@test -n "$$KEEP_ENDPOINT" -a -n "$$KEEP_API_KEY" || { echo "testacc: set KEEP_ENDPOINT and KEEP_API_KEY" >&2; exit 1; }
