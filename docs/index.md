@@ -2,27 +2,30 @@
 page_title: "keep Provider"
 subcategory: ""
 description: |-
-  Manage the correlation rules of a Keep (keephq) alert management server through its API (/v2/rules). Tested against Keep 0.55.0.
+  Manage the correlation rules, mapping rules and workflows of a Keep (keephq) alert management server through its API (/v2/rules, /mapping and /workflows). Tested against Keep 0.55.0.
 ---
 
 # keep Provider
 
-Manage the correlation rules of a [Keep](https://www.keephq.dev) server. Keep's
-rules page is a UI over `/v2/rules`; this provider declares the same rules in
-Terraform, so no script or batch job is needed. It has one resource,
-`keep_correlation_rule`. Tested against **Keep 0.55.0**.
+Manage the correlation rules, mapping rules and workflows of a
+[Keep](https://www.keephq.dev) server. Keep's Correlations, Mapping and
+Workflows pages are a UI over `/v2/rules`, `/mapping` and `/workflows`; this
+provider declares the same objects in Terraform, so no script, batch job or file
+shipped to the server is needed. It has three resources, `keep_correlation_rule`,
+`keep_mapping_rule` and `keep_workflow`. Tested against **Keep 0.55.0**.
 
 ## What the API key needs
 
 The provider sends the key as the `X-API-KEY` header. Keep's API keys carry a
-role, and the role decides what the key may do with rules (`keep/identitymanager/rbac.py`
-and `keep/api/routes/rules.py` at Keep 0.55.0):
+role, and the role decides what the key may do (`keep/identitymanager/rbac.py`,
+`keep/api/routes/rules.py`, `mapping.py` and `workflows.py` at Keep 0.55.0):
 
-| Role             | Rules                                                              |
-| ---------------- | ------------------------------------------------------------------ |
-| `admin`          | read, create, update, delete: **this is the role the provider needs** |
-| `noc`            | read only: `terraform plan` works, `apply` fails with HTTP 403     |
-| `webhook`, `workflowrunner` | no access to rules                                       |
+| Role             | Rules                                                              | Mapping rules                            | Workflows                                        |
+| ---------------- | ------------------------------------------------------------------ | ---------------------------------------- | ------------------------------------------------ |
+| `admin`          | read, create, update, delete: **this is the role the provider needs** | read, create, update, delete: **needed** | read, create, update, delete: **needed**         |
+| `noc`            | read only: `terraform plan` works, `apply` fails with HTTP 403     | read only (same)                         | read only (same)                                 |
+| `webhook`        | no access                                                          | no access                                | no access                                        |
+| `workflowrunner` | no access                                                          | no access                                | write and run, but no read or delete: not usable |
 
 Create the key in Keep's settings (API keys) and give it the `admin` role.
 
@@ -40,8 +43,8 @@ provider "keep" {
 
 ### Optional
 
-- `api_key` (String, Sensitive) A Keep API key, sent as the `X-API-KEY` header. Its role must allow writing rules: `admin` (the `noc` role is read-only for rules). May also be set with the KEEP_API_KEY environment variable.
-- `endpoint` (String) Base URL of the Keep API, for example `https://keep.example.com`; the routes are `<endpoint>/v2/...`. May also be set with the KEEP_ENDPOINT environment variable.
+- `api_key` (String, Sensitive) A Keep API key, sent as the `X-API-KEY` header. Its role must allow writing rules, mapping rules and workflows: `admin` (the `noc` role is read-only). May also be set with the KEEP_API_KEY environment variable.
+- `endpoint` (String) Base URL of the Keep API, for example `https://keep.example.com`; the routes are `<endpoint>/v2/rules`, `<endpoint>/mapping` and `<endpoint>/workflows`. May also be set with the KEEP_ENDPOINT environment variable.
 
 The key is never written to the state, to logs or to error messages: anything a
 server echoes back is scrubbed of it first. Keep it in a variable or in

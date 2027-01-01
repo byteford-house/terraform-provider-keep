@@ -21,8 +21,9 @@ import (
 // Test fixture. It is made up for these tests and belongs to no real server.
 const testKey = "unit-test-key-9c1e47ab5d20f8b3"
 
-// fakeKeep is a stub of /v2/rules with the behaviour of Keep 0.55.0
-// (keep/api/routes/rules.py, keep/api/core/db.py):
+// fakeKeep is a stub of /v2/rules, /mapping and /workflows with the behaviour
+// of Keep 0.55.0 (keep/api/routes/rules.py, mapping.py, workflows.py,
+// keep/api/core/db.py). The rules:
 //
 //   - GET answers every rule in snake_case, with the extra fields Keep adds;
 //   - POST takes the camelCase RuleCreateDto, answers the stored rule;
@@ -44,6 +45,13 @@ type fakeKeep struct {
 	readOnly bool
 	hostile  bool
 	srv      *httptest.Server
+
+	// /mapping and /workflows (fake_mapping_workflow_test.go)
+	mappings     []map[string]any
+	workflows    []*fakeWorkflow
+	texts        []string // the raw bodies of the workflow writes
+	nextMapping  int
+	nextWorkflow int
 }
 
 func newFakeKeep(t *testing.T) *fakeKeep {
@@ -215,7 +223,9 @@ func (f *fakeKeep) handle(w http.ResponseWriter, r *http.Request) {
 		f.reply(w, http.StatusOK, updated)
 
 	default:
-		f.fail(w, r, http.StatusNotFound, "Not Found")
+		if !f.handleMappingOrWorkflow(w, r) {
+			f.fail(w, r, http.StatusNotFound, "Not Found")
+		}
 	}
 }
 
@@ -274,7 +284,12 @@ type harness struct {
 
 func newHarness(t *testing.T, ctx context.Context, c *apiClient) *harness {
 	t.Helper()
-	r := NewCorrelationRuleResource()
+	return newHarnessFor(t, ctx, c, NewCorrelationRuleResource())
+}
+
+// newHarnessFor is newHarness for any resource of the provider.
+func newHarnessFor(t *testing.T, ctx context.Context, c *apiClient, r resource.Resource) *harness {
+	t.Helper()
 	var sresp resource.SchemaResponse
 	r.Schema(ctx, resource.SchemaRequest{}, &sresp)
 	var cresp resource.ConfigureResponse

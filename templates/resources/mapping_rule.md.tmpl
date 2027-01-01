@@ -1,0 +1,60 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.ProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+A mapping rule of Keep: an alert that carries one of the rule's matcher
+attributes is enriched, either from the `rows` of a csv table or from Keep's
+topology.
+
+## Requirements and limits
+
+- **The API key needs the `admin` role.** Creating, updating and deleting mapping
+  rules needs it (`write:rules` in Keep 0.55.0); the `noc` role is read-only
+  (HTTP 403 on apply). Reading needs `read:rules`.
+- **`rows` go with `type = "csv"` only.** A csv rule needs rows (Keep refuses a
+  csv rule without them) and a topology rule takes none. The provider checks
+  this at plan time.
+- **There is no `disabled` argument.** The mapping rule of Keep has a `disabled`
+  flag, but Keep 0.55.0 neither accepts it in `POST /mapping` or `PUT /mapping/{id}`
+  nor returns it, so the provider cannot manage it. A rule made here is enabled.
+- **Changing `type` replaces the rule.** `PUT /mapping/{id}` of Keep 0.55.0 does
+  not update it, so an in-place update would silently do nothing. Every other
+  argument is updated in place.
+- **For a topology rule, the matcher is a topology field.** Keep looks the
+  topology service up by `getattr(TopologyService, matcher) == <the alert's
+  value>`, so the attribute must be a field of a topology service (`service`,
+  `display_name`, `ip_address`, ...) and the alert must carry an attribute of that
+  name. Keep reads the first attribute of each group of `matchers`.
+- A rule that Keep provisioned from a file (`KEEP_MAPPINGS_DIRECTORY`) cannot be
+  updated or deleted through the API (HTTP 409).
+- The provider reads a rule with `GET /mapping/{id}`. `GET /mapping` lists the
+  rules without their rows, so it could not show a csv rule's table. A rule that
+  is gone (deleted in the UI) is removed from the state, so the next plan creates
+  it again.
+
+## Example Usage
+
+{{tffile "examples/resources/keep_mapping_rule/resource.tf"}}
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Behaviour
+
+- Create: `POST /mapping`. Update: `PUT /mapping/{id}`. Delete:
+  `DELETE /mapping/{id}` (a rule that is already gone is not an error).
+- Text arguments that are not set (`description`) are not sent and are null in
+  the state.
+- The cells of `rows` are strings. A number or a boolean that a rule made
+  elsewhere holds is shown as its JSON text.
+
+## Import
+
+Import by mapping rule id (the `id` of the rule in `GET /mapping`, an integer).
+Everything, the rows of a csv rule included, is read back from the server.
+
+{{ codefile "shell" "examples/resources/keep_mapping_rule/import.sh" }}
