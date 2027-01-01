@@ -428,7 +428,6 @@ func TestWorkflowImportByID(t *testing.T) {
 
 func TestWorkflowDocumentIsChecked(t *testing.T) {
 	f := newFakeKeep(t)
-	h := newWorkflowHarness(t, f)
 	v := workflowYAMLValidator{}
 
 	bad := []struct{ name, text string }{
