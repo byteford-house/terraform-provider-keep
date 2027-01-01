@@ -59,7 +59,7 @@ func (sqlQueryValidator) ValidateString(_ context.Context, req validator.StringR
 
 func (r *correlationRuleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "A correlation rule of Keep (the rules of the Correlations page), managed through `/v2/rules`. " +
+		Description: "A correlation rule of Keep (the rules of the Correlations page), managed through `/rules`. " +
 			"A correlation rule groups the alerts that match its CEL query into an incident. " +
 			"The provider's API key needs the `admin` role to write rules. Tested against Keep 0.55.0.",
 		Attributes: map[string]schema.Attribute{
@@ -96,7 +96,7 @@ func (r *correlationRuleResource) Schema(_ context.Context, _ resource.SchemaReq
 				Default:     listdefault.StaticValue(types.ListValueMust(types.StringType, []attr.Value{})),
 			},
 			"group_description": schema.StringAttribute{
-				Description:   "Description template of the incidents the rule creates (`groupDescription`). Keep 0.55.0 does not update it with `PUT /v2/rules/{id}`, so changing it replaces the rule (a new id).",
+				Description:   "Description template of the incidents the rule creates (`groupDescription`). Keep 0.55.0 does not update it with `PUT /rules/{id}`, so changing it replaces the rule (a new id).",
 				Optional:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
@@ -203,7 +203,7 @@ func (r *correlationRuleResource) Create(ctx context.Context, req resource.Creat
 	}
 	if created.ID == "" {
 		resp.Diagnostics.AddError("Creating the Keep correlation rule failed",
-			"Keep accepted the rule but its answer has no id, so the rule cannot be tracked. Look for the rule "+fmt.Sprintf("%q", dto.RuleName)+" in GET /v2/rules.")
+			"Keep accepted the rule but its answer has no id, so the rule cannot be tracked. Look for the rule "+fmt.Sprintf("%q", dto.RuleName)+" in GET /rules.")
 		return
 	}
 
@@ -227,7 +227,7 @@ func (r *correlationRuleResource) Read(ctx context.Context, req resource.ReadReq
 
 	rule, err := r.client.getRule(ctx, state.ID.ValueString())
 	if errors.Is(err, errRuleNotFound) {
-		// Not in GET /v2/rules any more (deleted in the UI): plan to create it again.
+		// Not in GET /rules any more (deleted in the UI): plan to create it again.
 		resp.State.RemoveResource(ctx)
 		return
 	}
@@ -289,7 +289,7 @@ func (r *correlationRuleResource) Delete(ctx context.Context, req resource.Delet
 func (r *correlationRuleResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	id := strings.TrimSpace(req.ID)
 	if id == "" {
-		resp.Diagnostics.AddError("Invalid import id", "The import id is the rule id (a UUID; see GET /v2/rules), for example `terraform import keep_correlation_rule.x 0b5f2c7e-...`.")
+		resp.Diagnostics.AddError("Invalid import id", "The import id is the rule id (a UUID; see GET /rules), for example `terraform import keep_correlation_rule.x 0b5f2c7e-...`.")
 		return
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)

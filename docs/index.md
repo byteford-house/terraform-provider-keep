@@ -2,14 +2,14 @@
 page_title: "keep Provider"
 subcategory: ""
 description: |-
-  Manage the correlation rules, mapping rules and workflows of a Keep (keephq) alert management server through its API (/v2/rules, /mapping and /workflows). Tested against Keep 0.55.0.
+  Manage the correlation rules, mapping rules and workflows of a Keep (keephq) alert management server through its API (/rules, /mapping and /workflows). Tested against Keep 0.55.0.
 ---
 
 # keep Provider
 
 Manage the correlation rules, mapping rules and workflows of a
 [Keep](https://www.keephq.dev) server. Keep's Correlations, Mapping and
-Workflows pages are a UI over `/v2/rules`, `/mapping` and `/workflows`; this
+Workflows pages are a UI over `/rules`, `/mapping` and `/workflows`; this
 provider declares the same objects in Terraform, so no script, batch job or file
 shipped to the server is needed. It has three resources, `keep_correlation_rule`,
 `keep_mapping_rule` and `keep_workflow`. Tested against **Keep 0.55.0**.
@@ -44,7 +44,7 @@ provider "keep" {
 ### Optional
 
 - `api_key` (String, Sensitive) A Keep API key, sent as the `X-API-KEY` header. Its role must allow writing rules, mapping rules and workflows: `admin` (the `noc` role is read-only). May also be set with the KEEP_API_KEY environment variable.
-- `endpoint` (String) Base URL of the Keep API, for example `https://keep.example.com`; the routes are `<endpoint>/v2/rules`, `<endpoint>/mapping` and `<endpoint>/workflows`. May also be set with the KEEP_ENDPOINT environment variable.
+- `endpoint` (String) Base URL of the Keep API, for example `https://keep.example.com`, or `https://keep.example.com/v2` when a reverse proxy serves the API under a path; the routes are `<endpoint>/rules`, `<endpoint>/mapping` and `<endpoint>/workflows`. May also be set with the KEEP_ENDPOINT environment variable.
 
 The key is never written to the state, to logs or to error messages: anything a
 server echoes back is scrubbed of it first. Keep it in a variable or in

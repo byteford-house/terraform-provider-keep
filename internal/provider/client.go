@@ -18,7 +18,7 @@ import (
 const (
 	requestTimeout = 30 * time.Second
 	maxErrorLen    = 200
-	maxBodyLen     = 4 << 20 // GET /v2/rules returns every rule with its distribution
+	maxBodyLen     = 4 << 20 // GET /rules returns every rule with its distribution
 
 	contentJSON = "application/json"
 	contentYAML = "application/x-yaml" // the body of the workflow routes is the raw document
@@ -27,8 +27,11 @@ const (
 	// (keep/identitymanager/authverifierbase.py, APIKeyHeader).
 	headerAPIKey = "X-API-KEY"
 
-	// The rules are a /v2 route; mapping rules and workflows are not.
-	routeRules     = "/v2/rules"
+	// Keep mounts these routers at the root of its API (keep/api/api.py:
+	// include_router(..., prefix="/rules" | "/mapping" | "/workflows")). There
+	// is no version prefix: a deployment that serves the API under a path (for
+	// example /v2 behind a reverse proxy) puts that path in the endpoint.
+	routeRules     = "/rules"
 	routeMapping   = "/mapping"
 	routeWorkflows = "/workflows"
 )
@@ -56,9 +59,10 @@ func truncate(s string) string {
 	return s
 }
 
-// apiURL checks the configured endpoint (the base URL of Keep's API; the
-// routes are <endpoint>/v2/rules, <endpoint>/mapping and <endpoint>/workflows)
-// and returns it without a trailing slash.
+// apiURL checks the configured endpoint (the base URL of Keep's API, path
+// included when the API is served under one; the routes are <endpoint>/rules,
+// <endpoint>/mapping and <endpoint>/workflows) and returns it without a
+// trailing slash.
 func apiURL(endpoint string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(endpoint))
 	if err != nil {
@@ -190,7 +194,7 @@ func (c *apiClient) send(ctx context.Context, method, route, contentType string,
 	return nil
 }
 
-// listRules is GET /v2/rules: every rule of the tenant (Keep has no GET by id).
+// listRules is GET /rules: every rule of the tenant (Keep has no GET by id).
 func (c *apiClient) listRules(ctx context.Context) ([]apiRule, error) {
 	var rules []apiRule
 	if err := c.do(ctx, http.MethodGet, routeRules, nil, &rules); err != nil {
@@ -202,7 +206,7 @@ func (c *apiClient) listRules(ctx context.Context) ([]apiRule, error) {
 // errRuleNotFound is returned when the rule is not (or no longer) on the server.
 var errRuleNotFound = errors.New("the rule does not exist")
 
-// getRule finds the rule with the id in GET /v2/rules. The ids are UUIDs and
+// getRule finds the rule with the id in GET /rules. The ids are UUIDs and
 // are compared case-insensitively.
 func (c *apiClient) getRule(ctx context.Context, id string) (apiRule, error) {
 	rules, err := c.listRules(ctx)
@@ -217,7 +221,7 @@ func (c *apiClient) getRule(ctx context.Context, id string) (apiRule, error) {
 	return apiRule{}, errRuleNotFound
 }
 
-// createRule is POST /v2/rules. The answer is the stored rule.
+// createRule is POST /rules. The answer is the stored rule.
 func (c *apiClient) createRule(ctx context.Context, dto ruleDTO) (apiRule, error) {
 	var out apiRule
 	if err := c.do(ctx, http.MethodPost, routeRules, dto, &out); err != nil {
@@ -226,7 +230,7 @@ func (c *apiClient) createRule(ctx context.Context, dto ruleDTO) (apiRule, error
 	return out, nil
 }
 
-// updateRule is PUT /v2/rules/{id}. A 404 is errRuleNotFound.
+// updateRule is PUT /rules/{id}. A 404 is errRuleNotFound.
 func (c *apiClient) updateRule(ctx context.Context, id string, dto ruleDTO) error {
 	err := c.do(ctx, http.MethodPut, routeRules+"/"+url.PathEscape(id), dto, nil)
 	if isStatus(err, http.StatusNotFound) {
@@ -235,7 +239,7 @@ func (c *apiClient) updateRule(ctx context.Context, id string, dto ruleDTO) erro
 	return err
 }
 
-// deleteRule is DELETE /v2/rules/{id}. A 404 is errRuleNotFound.
+// deleteRule is DELETE /rules/{id}. A 404 is errRuleNotFound.
 func (c *apiClient) deleteRule(ctx context.Context, id string) error {
 	err := c.do(ctx, http.MethodDelete, routeRules+"/"+url.PathEscape(id), nil, nil)
 	if isStatus(err, http.StatusNotFound) {

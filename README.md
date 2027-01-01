@@ -2,7 +2,7 @@
 
 Terraform provider for [Keep](https://www.keephq.dev) (alert management), built
 on [terraform-plugin-framework](https://github.com/hashicorp/terraform-plugin-framework).
-It manages Keep's **correlation rules** (`/v2/rules`), **mapping rules**
+It manages Keep's **correlation rules** (`/rules`), **mapping rules**
 (`/mapping`) and **workflows** (`/workflows`) through the API, the same
 stack as [terraform-provider-vikunja](https://github.com/byteford-house/terraform-provider-vikunja)
 and terraform-provider-ergo.
@@ -25,8 +25,14 @@ provider "keep" {
 }
 ```
 
-- `endpoint`: base URL of Keep's API; the routes are `<endpoint>/v2/rules`,
-  `<endpoint>/mapping` and `<endpoint>/workflows`.
+- `endpoint`: base URL of Keep's API; the routes are `<endpoint>/rules`,
+  `<endpoint>/mapping` and `<endpoint>/workflows`. Keep has no version prefix
+  on these routes, so when a reverse proxy serves the API under a path (the
+  homelab's svc-keep serves it at `https://keep.sandford.house/v2` and strips
+  the `/v2`), that path belongs in the endpoint: `https://keep.example.com/v2`.
+  Before 0.3.0 the rules route was hard-coded as `/v2/rules`, which only worked
+  with exactly that proxy layout and broke mapping rules and workflows; 0.3.0
+  moves the `/v2` into the endpoint.
   `http://` and `https://` are accepted. A redirect is reported as an error,
   not followed.
 - `api_key`: a Keep API key, sent as the `X-API-KEY` header. Sensitive.
@@ -94,13 +100,13 @@ resource "keep_correlation_rule" "labels_instance" {
 | `sql_query`                 | `sqlQuery`               | JSON string, optional. See below.                              |
 | `id`, `created_by`, `creation_time` |                  | Computed.                                                      |
 
-Create is `POST /v2/rules`, update `PUT /v2/rules/{id}`, delete
-`DELETE /v2/rules/{id}`. Keep has **no "get one rule" route**: read lists
-`GET /v2/rules` and picks the rule by id; a rule that is not listed any more
+Create is `POST /rules`, update `PUT /rules/{id}`, delete
+`DELETE /rules/{id}`. Keep has **no "get one rule" route**: read lists
+`GET /rules` and picks the rule by id; a rule that is not listed any more
 (deleted in the UI) leaves the state. Import is by rule id:
 `terraform import keep_correlation_rule.x <uuid>`.
 
-**Field names.** `GET /v2/rules` (and the answers of POST and PUT) use the
+**Field names.** `GET /rules` (and the answers of POST and PUT) use the
 snake_case names of Keep's `Rule` table (`definition_cel`, `timeframe`,
 `timeunit`, `grouping_criteria`, `definition`, ...), the create and update
 bodies the camelCase `RuleCreateDto` names. The mapping is explicit; the table
@@ -128,7 +134,7 @@ compared as JSON, not as text, and checked at plan time (non-empty `sql`, a
 
 ### Things to know
 
-- **`group_description` is create-only.** `PUT /v2/rules/{id}` of Keep 0.55.0
+- **`group_description` is create-only.** `PUT /rules/{id}` of Keep 0.55.0
   does not update it (`update_rule` has no such parameter), so changing it
   replaces the rule (new id) instead of doing nothing.
 - **`timeframe_seconds` is seconds whatever `time_unit` is.** The UI computes
@@ -274,14 +280,14 @@ Terraform CLI and network, the acceptance tests a Terraform CLI and a Keep.
 | Command        | What it does                                                                            |
 | -------------- | --------------------------------------------------------------------------------------- |
 | `make build`   | `go build ./...`                                                                        |
-| `make test`    | `go test ./...`: unit tests (an `httptest` stub of `/v2/rules`, `/mapping` and `/workflows`); acceptance tests skip without `TF_ACC` |
+| `make test`    | `go test ./...`: unit tests (an `httptest` stub of `/rules`, `/mapping` and `/workflows`); acceptance tests skip without `TF_ACC` |
 | `make testacc` | acceptance tests against a real Keep: `KEEP_ENDPOINT=... KEEP_API_KEY=... make testacc` |
 | `make docs`    | regenerate `docs/` with tfplugindocs from the schema, `templates/` and `examples/`      |
 
 ### Tests
 
 - Unit tests (`internal/provider/*_test.go`) call the resource's CRUD methods
-  against `fakeKeep`, an `httptest` stub of `/v2/rules`, `/mapping` and
+  against `fakeKeep`, an `httptest` stub of `/rules`, `/mapping` and
   `/workflows` that behaves like Keep 0.55.0 (snake_case answers with the extra
   fields and camelCase bodies for rules, a PUT that ignores `groupDescription`
   and one that ignores a mapping rule's `type`, a list of mapping rules without

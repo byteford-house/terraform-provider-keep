@@ -78,7 +78,7 @@ resource "keep_correlation_rule" "test" {
 `, name, timeframe, extra)
 }
 
-// testAccCheckOnServer passes when GET /v2/rules lists the resource's rule with
+// testAccCheckOnServer passes when GET /rules lists the resource's rule with
 // the name and timeframe.
 func testAccCheckOnServer(resourceName, name string, timeframe int64) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
@@ -145,13 +145,13 @@ func TestAccCorrelationRule(t *testing.T) {
 				),
 			},
 			{
-				// Import by rule id: every attribute is read back from GET /v2/rules.
+				// Import by rule id: every attribute is read back from GET /rules.
 				ResourceName:      res,
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
 			{
-				// A change that PUT /v2/rules/{id} can make: in place, same id.
+				// A change that PUT /rules/{id} can make: in place, same id.
 				Config: testAccConfig(renamed, 1800, "  threshold = 2\n"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(res, "name", renamed),

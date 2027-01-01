@@ -25,10 +25,10 @@ incident, per `grouping_criteria`, within a time window.
   `{"params":{},"sql":"1 = 1"}`, which the attribute then shows.
 - **`timeframe_seconds` is always seconds.** `time_unit` only tells Keep's UI
   which unit to show it in (`900` with `minutes` is a 15 minute window).
-- **Changing `group_description` replaces the rule.** `PUT /v2/rules/{id}` of
+- **Changing `group_description` replaces the rule.** `PUT /rules/{id}` of
   Keep 0.55.0 does not update it, so an in-place update would silently do
   nothing. Every other argument is updated in place.
-- Keep has no "get one rule" route: the provider reads `GET /v2/rules` and picks
+- Keep has no "get one rule" route: the provider reads `GET /rules` and picks
   the rule by id. A rule that is no longer listed (deleted in the UI) is removed
   from the state, so the next plan creates it again.
 
@@ -40,11 +40,11 @@ incident, per `grouping_criteria`, within a time window.
 
 ## Behaviour
 
-- Create: `POST /v2/rules`. Update: `PUT /v2/rules/{id}`. Delete:
-  `DELETE /v2/rules/{id}` (Keep marks the rule deleted; a rule that is already
+- Create: `POST /rules`. Update: `PUT /rules/{id}`. Delete:
+  `DELETE /rules/{id}` (Keep marks the rule deleted; a rule that is already
   gone is not an error).
 - The names of a rule differ between the request (`ruleName`, `celQuery`,
-  `timeframeInSeconds`, `timeUnit`, `groupingCriteria`, ...) and `GET /v2/rules`
+  `timeframeInSeconds`, `timeUnit`, `groupingCriteria`, ...) and `GET /rules`
   (`name`, `definition_cel`, `timeframe`, `timeunit`, `grouping_criteria`,
   `definition`, ...). The provider maps them explicitly; the table is at the top
   of `internal/provider/rule_mapping.go`.
@@ -53,7 +53,7 @@ incident, per `grouping_criteria`, within a time window.
 
 ## Import
 
-Import by rule id (the `id` of the rule in `GET /v2/rules`). Everything is read
+Import by rule id (the `id` of the rule in `GET /rules`). Everything is read
 back from the server.
 
 {{ codefile "shell" "examples/resources/keep_correlation_rule/import.sh" }}

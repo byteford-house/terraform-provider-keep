@@ -25,8 +25,8 @@ func TestCreateSendsTheDTOAndTheKeyHeader(t *testing.T) {
 
 	st := h.mustCreate(h.plan("labels-instance", map[string]any{"sql_query": labelsInstanceSQL}))
 
-	if got := f.count("POST /v2/rules"); got != 1 {
-		t.Fatalf("POST /v2/rules sent %d times, want 1", got)
+	if got := f.count("POST /rules"); got != 1 {
+		t.Fatalf("POST /rules sent %d times, want 1", got)
 	}
 	// The header is X-API-KEY, and nothing else carries the key.
 	hd := f.headers[0]
@@ -112,7 +112,7 @@ func TestSQLQueryIsChecked(t *testing.T) {
 			t.Errorf("sql_query %q must be refused", bad)
 		}
 	}
-	if f.count("POST /v2/rules") != 0 {
+	if f.count("POST /rules") != 0 {
 		t.Error("an invalid sql_query reached the server")
 	}
 }
@@ -130,8 +130,8 @@ func TestUpdateSendsPUTAndKeepsTheComputedFields(t *testing.T) {
 	})
 	next := h.mustUpdate(plan, st)
 
-	if f.count("PUT /v2/rules/"+id) != 1 || len(f.requests) != 1 {
-		t.Fatalf("requests = %v, want one PUT /v2/rules/%s", f.requests, id)
+	if f.count("PUT /rules/"+id) != 1 || len(f.requests) != 1 {
+		t.Fatalf("requests = %v, want one PUT /rules/%s", f.requests, id)
 	}
 	body := f.lastBody()
 	eq(t, "ruleName", body["ruleName"], "labels-instance-v2")
@@ -168,7 +168,7 @@ func TestGroupDescriptionChangeRequiresReplace(t *testing.T) {
 		replace = replace || resp.RequiresReplace
 	}
 	if !replace {
-		t.Error("changing group_description must require replacement: PUT /v2/rules/{id} ignores it in Keep 0.55.0")
+		t.Error("changing group_description must require replacement: PUT /rules/{id} ignores it in Keep 0.55.0")
 	}
 
 	// The fake, like Keep, really keeps the old value on PUT.
@@ -189,7 +189,7 @@ func TestDelete(t *testing.T) {
 	if errs := h.delete(st); errs != "" {
 		t.Fatal(errs)
 	}
-	if f.count("DELETE /v2/rules/"+id) != 1 {
+	if f.count("DELETE /rules/"+id) != 1 {
 		t.Errorf("requests = %v", f.requests)
 	}
 	if f.find(id) != nil {
@@ -224,8 +224,8 @@ func TestReadOfAMissingRuleRemovesItFromTheState(t *testing.T) {
 	if !gone.IsNull() {
 		t.Errorf("state after read of a missing rule = %s, want null (removed)", gone)
 	}
-	if f.count("GET /v2/rules") != 1 || len(f.requests) != 1 {
-		t.Errorf("requests = %v, want one GET /v2/rules", f.requests)
+	if f.count("GET /rules") != 1 || len(f.requests) != 1 {
+		t.Errorf("requests = %v, want one GET /rules", f.requests)
 	}
 	// The other rule is still found by its id in the same list.
 	if still := h.mustRead(keep); still.IsNull() {
@@ -263,7 +263,7 @@ func TestImportByID(t *testing.T) {
 	}
 }
 
-// The three field-name sets of a rule, side by side. The GET /v2/rules element
+// The three field-name sets of a rule, side by side. The GET /rules element
 // is written out by hand, the way Keep 0.55.0 answers it (snake_case, with the
 // extra fields), with a distinct value in each field so that a mix-up of two
 // fields is caught. Read must map it onto the Terraform attributes, and the DTO
@@ -303,7 +303,7 @@ func TestFieldMapping(t *testing.T) {
 		t.Fatalf("the table covers %d attributes, the schema has %d", len(want), len(h.typ.AttributeTypes))
 	}
 	for name, w := range want {
-		eq(t, "attribute "+name+" (from GET /v2/rules)", h.attr(st, name), w)
+		eq(t, "attribute "+name+" (from GET /rules)", h.attr(st, name), w)
 	}
 
 	// And the other way: the model becomes a body with the DTO names.
