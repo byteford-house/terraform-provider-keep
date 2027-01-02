@@ -1,0 +1,91 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.ProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+An API key of Keep (Settings, API keys): a consumer such as a Hermes profile, a
+Grafana webhook or a CI job gets its own key with its own role, declared in
+Terraform instead of in the `KEEP_DEFAULT_API_KEYS` bootstrap string of the
+Keep deployment.
+
+## Requirements and limits
+
+- **The provider's API key needs the `admin` role.** Creating, regenerating and
+  deleting API keys needs `write:settings`, listing them `read:settings`
+  (`keep/api/routes/settings.py`). An `admin` key sees every key; another role
+  only sees the keys it created itself.
+- **Keep returns the secret when the key is created, and when it is
+  regenerated.** The provider stores it in the state (`secret`, sensitive: it
+  is not shown in the plan or the output, but it **is in the state file**, so
+  protect the state as you would the secret). A Read never replaces it. Keep's
+  answer to `GET /settings/apikeys` also carries the secrets in the fork this was
+  written against (`software-dev/keep`, branch `yp-provider`); the provider only
+  uses that to fill the secret after an import (see Import), not to compare or
+  overwrite the state's.
+- **The keep-config admin key cannot be managed by this resource.** The key
+  the provider authenticates with (`api_key` / `KEEP_API_KEY`) is provisioned by
+  the Keep deployment from `KEEP_DEFAULT_API_KEYS`, because something has to
+  exist before Terraform can run: it stays there. Keep stores the keys of
+  `KEEP_DEFAULT_API_KEYS` as system keys, which `GET /settings/apikeys` does not
+  list (read in the source of the fork, not tried against a running Keep), so
+  such a key cannot be read, imported or regenerated through this resource, and
+  creating a key with its name fails with `API key already exists`.
+- **The name must not contain spaces.** Keep removes the spaces from the name and
+  stores the key under the result, so the key's `id` would not be its `name`.
+  The provider refuses such a name at plan time.
+- **A name that was used once cannot be used again.** `DELETE` only flags the key
+  as deleted: the row stays, and its name is unique for the tenant, so creating
+  a key with the name of a deleted one fails with `API key already exists` (HTTP
+  400). Therefore a replacement with the same name fails on apply, after the old
+  key is deleted: this concerns `terraform taint` and a change of `role`, which
+  both replace the key. **To rotate a key, change `regenerate_version`. To give
+  a key another role, use a new `name`.** (The old key is then deleted when you
+  remove its block.)
+- **`role` is one of `admin`, `noc`, `webhook`, `workflowrunner`**, the roles of
+  Keep. Keep has no route to change the role of a key, so changing `role`
+  replaces the key (see above).
+- **`regenerate_version` rotates the secret in place.** Changing it calls
+  `PUT /settings/apikey`: the key keeps its `id`, and the state gets the new
+  secret. Setting it on a key that had none counts as a change; removing it
+  changes nothing. Whatever used the old secret stops working.
+
+## Example Usage
+
+{{tffile "examples/resources/keep_api_key/resource.tf"}}
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Behaviour
+
+- Create: `POST /settings/apikey` with `name` and `role`; the answer has the
+  `reference_id` (the `id`) and the `secret`. Regenerate:
+  `PUT /settings/apikey` with `apiKeyId`; the answer has the new secret. Delete:
+  `DELETE /settings/apikey/{id}` (a key that is already gone, HTTP 404, is not an
+  error). Read: `GET /settings/apikeys`, picking the key by its `id`.
+- A key that the list does not have any more (deleted in the UI) is removed from
+  the state, so the next plan creates it again. Mind that its name is then taken
+  (see above): give the block a new `name`.
+- Keep's error text is shown as it is, for example `HTTP 400: Error creating API
+  key: API key already exists.`
+- The secret is never written to a log line or to an error message.
+
+## Import
+
+Import by the name of the key (its `reference_id` in `GET /settings/apikeys`;
+it has no spaces). The role is read back from the list. **When Keep lists the
+secret** (the fork does), the import reads it too, so the imported key needs no
+taint and no regenerate. When the list does not carry it (other Keep builds), the
+secret stays unknown (null) in the state: set `regenerate_version` to get a new
+secret, which replaces the unknown one. An imported key has no
+`regenerate_version`: setting it in the configuration later counts as a change
+and rotates the secret.
+
+A key that is not listed (a system key such as the keep-config admin key, a
+deleted key, or a key another user created when the provider's key is not
+`admin`) cannot be imported: the import fails with `No such Keep API key`.
+
+{{ codefile "shell" "examples/resources/keep_api_key/import.sh" }}

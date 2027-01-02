@@ -579,7 +579,7 @@ func TestWorkflowA401IsAnErrorNotAGoneWorkflow(t *testing.T) {
 	}
 }
 
-// The provider has the three resources, and their schemas are valid.
+// The provider has the four resources, and their schemas are valid.
 func TestProviderRegistersTheResources(t *testing.T) {
 	ctx := context.Background()
 	var names []string
@@ -592,7 +592,7 @@ func TestProviderRegistersTheResources(t *testing.T) {
 		newResource().Metadata(ctx, resource.MetadataRequest{ProviderTypeName: "keep"}, &resp)
 		names = append(names, resp.TypeName)
 	}
-	want := []string{"keep_correlation_rule", "keep_mapping_rule", "keep_workflow"}
+	want := []string{"keep_correlation_rule", "keep_mapping_rule", "keep_workflow", "keep_api_key"}
 	if !sameSet(names, want) || len(names) != len(want) {
 		t.Errorf("resources = %v, want %v", names, want)
 	}

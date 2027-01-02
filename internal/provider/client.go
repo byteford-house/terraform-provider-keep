@@ -34,6 +34,12 @@ const (
 	routeRules     = "/rules"
 	routeMapping   = "/mapping"
 	routeWorkflows = "/workflows"
+
+	// The API keys are under /settings (keep/api/routes/settings.py): one key
+	// is /settings/apikey (POST creates, PUT regenerates, DELETE takes the id
+	// as a path segment), the list is /settings/apikeys.
+	routeAPIKey  = "/settings/apikey"
+	routeAPIKeys = "/settings/apikeys"
 )
 
 // scrub removes the given secrets (and their JSON-escaped form, which is how a
@@ -123,7 +129,7 @@ func describeStatus(status int, body []byte) string {
 	case status == http.StatusUnauthorized:
 		msg += " Unauthorized: Keep did not accept the api_key (wrong, revoked or not a Keep API key)"
 	case status == http.StatusForbidden:
-		msg += " Forbidden: the API key's role may not do this. Reading needs read access, creating, updating and deleting rules, mapping rules and workflows needs the admin role (the noc role is read-only)"
+		msg += " Forbidden: the API key's role may not do this. Reading needs read access, creating, updating and deleting rules, mapping rules, workflows and API keys needs the admin role (the noc role is read-only)"
 	case status >= 300 && status < 400:
 		return msg + ": the endpoint redirects; use the URL it redirects to (for example https://) as the endpoint"
 	}
@@ -355,6 +361,96 @@ func (c *apiClient) deleteWorkflow(ctx context.Context, id string) error {
 	err := c.do(ctx, http.MethodDelete, workflowRoute(id, ""), nil, nil)
 	if isStatus(err, http.StatusNotFound) {
 		return errWorkflowNotFound
+	}
+	return err
+}
+
+// errAPIKeyNotFound is returned when the API key is not (or no longer) on the server.
+var errAPIKeyNotFound = errors.New("the API key does not exist")
+
+// apiKeyCreated is the answer of POST /settings/apikey. The secret is in it
+// and is stored in the state; Keep's other fields (tenant, created_at, ...)
+// are left out.
+type apiKeyCreated struct {
+	ReferenceID string `json:"reference_id"`
+	Role        string `json:"role"`
+	Secret      string `json:"secret"`
+}
+
+// apiKeyEntry is one element of GET /settings/apikeys. The list only has the
+// keys that are not system keys and not deleted. Secret is empty when the
+// server does not return it.
+type apiKeyEntry struct {
+	ReferenceID string `json:"reference_id"`
+	Role        string `json:"role"`
+	Secret      string `json:"secret"`
+	IsDeleted   bool   `json:"is_deleted"`
+}
+
+// createAPIKey is POST /settings/apikey. Keep removes the spaces of the name
+// and uses the result as the key's reference_id. A name that was ever used
+// (a deleted key keeps its row) is HTTP 400 "API key already exists".
+func (c *apiClient) createAPIKey(ctx context.Context, name, role string) (apiKeyCreated, error) {
+	in := struct {
+		Name string `json:"name"`
+		Role string `json:"role"`
+	}{name, role}
+	var out apiKeyCreated
+	if err := c.do(ctx, http.MethodPost, routeAPIKey, in, &out); err != nil {
+		return apiKeyCreated{}, err
+	}
+	return out, nil
+}
+
+// listAPIKeys is GET /settings/apikeys.
+func (c *apiClient) listAPIKeys(ctx context.Context) ([]apiKeyEntry, error) {
+	var out struct {
+		APIKeys []apiKeyEntry `json:"apiKeys"`
+	}
+	if err := c.do(ctx, http.MethodGet, routeAPIKeys, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.APIKeys, nil
+}
+
+// getAPIKey finds the key with the reference id in GET /settings/apikeys
+// (Keep has no GET by id). A key that is not listed is errAPIKeyNotFound.
+func (c *apiClient) getAPIKey(ctx context.Context, id string) (apiKeyEntry, error) {
+	keys, err := c.listAPIKeys(ctx)
+	if err != nil {
+		return apiKeyEntry{}, err
+	}
+	for _, k := range keys {
+		if k.ReferenceID == id && !k.IsDeleted {
+			return k, nil
+		}
+	}
+	return apiKeyEntry{}, errAPIKeyNotFound
+}
+
+// regenerateAPIKey is PUT /settings/apikey: a new secret for the key. The
+// answer is {"message": ..., "apiKey": <the new secret>}. A 404 is
+// errAPIKeyNotFound.
+func (c *apiClient) regenerateAPIKey(ctx context.Context, id string) (string, error) {
+	in := struct {
+		APIKeyID string `json:"apiKeyId"`
+	}{id}
+	var out struct {
+		APIKey string `json:"apiKey"`
+	}
+	err := c.do(ctx, http.MethodPut, routeAPIKey, in, &out)
+	if isStatus(err, http.StatusNotFound) {
+		return "", errAPIKeyNotFound
+	}
+	return out.APIKey, err
+}
+
+// deleteAPIKey is DELETE /settings/apikey/{id}. Keep only flags the key as
+// deleted. A 404 is errAPIKeyNotFound.
+func (c *apiClient) deleteAPIKey(ctx context.Context, id string) error {
+	err := c.do(ctx, http.MethodDelete, routeAPIKey+"/"+url.PathEscape(id), nil, nil)
+	if isStatus(err, http.StatusNotFound) {
+		return errAPIKeyNotFound
 	}
 	return err
 }

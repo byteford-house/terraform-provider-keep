@@ -21,9 +21,10 @@ import (
 // Test fixture. It is made up for these tests and belongs to no real server.
 const testKey = "unit-test-key-9c1e47ab5d20f8b3"
 
-// fakeKeep is a stub of /rules, /mapping and /workflows with the behaviour
-// of Keep 0.55.0 (keep/api/routes/rules.py, mapping.py, workflows.py,
-// keep/api/core/db.py). The rules:
+// fakeKeep is a stub of /rules, /mapping, /workflows and /settings/apikey(s)
+// with the behaviour of Keep 0.55.0 (keep/api/routes/rules.py, mapping.py,
+// workflows.py, keep/api/core/db.py) and, for the API keys, of the fork's
+// settings.py. The rules:
 //
 //   - GET answers every rule in snake_case, with the extra fields Keep adds;
 //   - POST takes the camelCase RuleCreateDto, answers the stored rule;
@@ -52,6 +53,11 @@ type fakeKeep struct {
 	texts        []string // the raw bodies of the workflow writes
 	nextMapping  int
 	nextWorkflow int
+
+	// /settings/apikey and /settings/apikeys (fake_api_key_test.go)
+	apiKeys     []*fakeAPIKey
+	nextSecret  int
+	hideSecrets bool // GET /settings/apikeys leaves the secrets out
 }
 
 func newFakeKeep(t *testing.T) *fakeKeep {
@@ -223,7 +229,7 @@ func (f *fakeKeep) handle(w http.ResponseWriter, r *http.Request) {
 		f.reply(w, http.StatusOK, updated)
 
 	default:
-		if !f.handleMappingOrWorkflow(w, r) {
+		if !f.handleMappingOrWorkflow(w, r) && !f.handleAPIKey(w, r) {
 			f.fail(w, r, http.StatusNotFound, "Not Found")
 		}
 	}
