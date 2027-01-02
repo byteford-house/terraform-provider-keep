@@ -2,17 +2,19 @@
 page_title: "keep Provider"
 subcategory: ""
 description: |-
-  Manage the correlation rules, mapping rules and workflows of a Keep (keephq) alert management server through its API (/rules, /mapping and /workflows). Tested against Keep 0.55.0.
+  Manage the correlation rules, mapping rules, workflows and API keys of a Keep (keephq) alert management server through its API (/rules, /mapping, /workflows and /settings/apikey). Tested against Keep 0.55.0.
 ---
 
 # keep Provider
 
-Manage the correlation rules, mapping rules and workflows of a
+Manage the correlation rules, mapping rules, workflows and API keys of a
 [Keep](https://www.keephq.dev) server. Keep's Correlations, Mapping and
 Workflows pages are a UI over `/rules`, `/mapping` and `/workflows`; this
 provider declares the same objects in Terraform, so no script, batch job or file
-shipped to the server is needed. It has three resources, `keep_correlation_rule`,
-`keep_mapping_rule` and `keep_workflow`. Tested against **Keep 0.55.0**.
+shipped to the server is needed. It has four resources, `keep_correlation_rule`,
+`keep_mapping_rule`, `keep_workflow` and `keep_api_key`. Tested against **Keep 0.55.0**
+(the routes of `keep_api_key`, `/settings/apikey`, were read in the source of
+the `software-dev/keep` fork and not yet tried against a running Keep).
 
 ## What the API key needs
 
@@ -28,6 +30,7 @@ role, and the role decides what the key may do (`keep/identitymanager/rbac.py`,
 | `workflowrunner` | no access                                                          | no access                                | write and run, but no read or delete: not usable |
 
 Create the key in Keep's settings (API keys) and give it the `admin` role.
+Managing API keys with `keep_api_key` needs the `admin` role too.
 
 ## Example Usage
 

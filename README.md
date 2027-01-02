@@ -3,13 +3,18 @@
 Terraform provider for [Keep](https://www.keephq.dev) (alert management), built
 on [terraform-plugin-framework](https://github.com/hashicorp/terraform-plugin-framework).
 It manages Keep's **correlation rules** (`/rules`), **mapping rules**
-(`/mapping`) and **workflows** (`/workflows`) through the API, the same
+(`/mapping`), **workflows** (`/workflows`) and **API keys**
+(`/settings/apikey`) through the API, the same
 stack as [terraform-provider-vikunja](https://github.com/byteford-house/terraform-provider-vikunja)
 and terraform-provider-ergo.
 
-Status: early. Three resources, `keep_correlation_rule`, `keep_mapping_rule` and
-`keep_workflow` (docs in `docs/`, examples in `examples/`). Tested against
-**Keep 0.55.0**. It is not yet published to the Terraform Registry; see
+Status: early. Four resources, `keep_correlation_rule`, `keep_mapping_rule`,
+`keep_workflow` and `keep_api_key` (docs in `docs/`, examples in `examples/`).
+Tested against **Keep 0.55.0**; the routes of `keep_api_key` were read in the
+source of the `software-dev/keep` fork (branch `yp-provider`) and are not yet
+tried against a running Keep. **0.4.0 is the version that ships `keep_api_key`**
+(0.3.0 has the other three; the version is the git tag, there is no version
+file). It is not yet published to the Terraform Registry; see
 [Releases](#releases).
 
 Forgejo (`software-dev/terraform-provider-keep`) is the home of the code;
@@ -58,6 +63,11 @@ scopes `read:rules` and `write:rules` (the delete route too), workflows
 | `noc`            | read only: `plan` works, `apply` fails with HTTP 403 | read only (same)                   | read only (same)                                 |
 | `webhook`        | no access                                            | no access                          | no access                                        |
 | `workflowrunner` | no access                                            | no access                          | write and run, no read or delete: not usable     |
+
+**`keep_api_key` needs the `admin` role too:** creating, regenerating and
+deleting an API key is `write:settings`, listing them `read:settings`
+(`keep/api/routes/settings.py`). Another role than `admin` only sees the keys it
+created itself.
 
 ## `keep_correlation_rule`
 
@@ -256,6 +266,68 @@ revision. Import is by the workflow id Keep assigned:
   booleans, the provider's parser does not; write `true` and `false`.
 - `disabled: true` inside the document disables the workflow.
 
+## `keep_api_key`
+
+```hcl
+resource "keep_api_key" "hermes" {
+  name = "hermes"
+  role = "noc"
+}
+
+resource "keep_api_key" "grafana" {
+  name               = "grafana"
+  role               = "webhook"
+  regenerate_version = 1 # change it to get a new secret, in place
+}
+
+output "hermes_keep_api_key" {
+  value     = keep_api_key.hermes.secret
+  sensitive = true
+}
+```
+
+| Argument             | What                                                                                           |
+| -------------------- | ---------------------------------------------------------------------------------------------- |
+| `name`               | Required. No spaces. Changing it replaces the key.                                             |
+| `role`               | Required: `admin`, `noc`, `webhook` or `workflowrunner`. Changing it replaces the key.          |
+| `regenerate_version` | Optional number. Changing it regenerates the secret in place (`PUT /settings/apikey`).          |
+| `id`                 | Computed: the key's `reference_id`, the same as `name`.                                         |
+| `secret`             | Computed, **sensitive**: what Keep returned when it created (or regenerated) the key.           |
+
+Create is `POST /settings/apikey` (`name`, `role`; the answer has `reference_id`
+and `secret`), regenerate `PUT /settings/apikey` (`apiKeyId`; the answer has the
+new secret as `apiKey`), delete `DELETE /settings/apikey/{id}` (404 counts as
+gone). Read lists `GET /settings/apikeys` and picks the key by `id`; a key that
+is not listed any more leaves the state. Import is by name:
+`terraform import keep_api_key.x hermes`. The provider's key needs the `admin`
+role (see above). This resource is new in **0.4.0**.
+
+### Things to know
+
+- **The secret comes from create (and regenerate) and Read never replaces it.**
+  It is in the state file, marked sensitive: protect the state. In the fork this
+  was written against, `GET /settings/apikeys` also returns the secrets; the
+  provider only uses that to fill the secret after an **import**, so an imported
+  key needs no taint. When the list does not carry the secret (other Keep
+  builds), an imported key has a null secret: set `regenerate_version` to get one.
+- **The keep-config admin key cannot be managed here.** The key the provider
+  authenticates with comes from `KEEP_DEFAULT_API_KEYS` (svc-keep) and stays
+  there: Keep stores those keys as system keys, which the list does not show
+  (from the source of the fork, not tried against a running Keep). Such a key
+  cannot be imported, and a resource with its name fails with
+  `API key already exists`.
+- **No spaces in `name`.** Keep removes them and stores the key under the
+  result, so the `id` would differ from the `name`. The provider refuses such a
+  name at plan time.
+- **A name cannot be used twice.** Keep's delete only flags the key, the row
+  stays and `(tenant, reference_id)` is unique, so creating a key with the name
+  of a deleted one fails with HTTP 400 `API key already exists` (Keep's text is
+  shown). That makes **a taint, or a change of `role`** (both replace the key)
+  fail on apply, after the old key is deleted. To rotate a key change
+  `regenerate_version`; to give it another role use a new `name`.
+- **`regenerate_version`**: changing it (or setting it on a key that had none)
+  regenerates the secret; removing it does nothing. The old secret stops working.
+
 ## Releases
 
 The provider's address is `registry.terraform.io/byteford-house/keep` (set in
@@ -280,14 +352,14 @@ Terraform CLI and network, the acceptance tests a Terraform CLI and a Keep.
 | Command        | What it does                                                                            |
 | -------------- | --------------------------------------------------------------------------------------- |
 | `make build`   | `go build ./...`                                                                        |
-| `make test`    | `go test ./...`: unit tests (an `httptest` stub of `/rules`, `/mapping` and `/workflows`); acceptance tests skip without `TF_ACC` |
+| `make test`    | `go test ./...`: unit tests (an `httptest` stub of `/rules`, `/mapping`, `/workflows` and `/settings/apikey(s)`); acceptance tests skip without `TF_ACC` |
 | `make testacc` | acceptance tests against a real Keep: `KEEP_ENDPOINT=... KEEP_API_KEY=... make testacc` |
 | `make docs`    | regenerate `docs/` with tfplugindocs from the schema, `templates/` and `examples/`      |
 
 ### Tests
 
 - Unit tests (`internal/provider/*_test.go`) call the resource's CRUD methods
-  against `fakeKeep`, an `httptest` stub of `/rules`, `/mapping` and
+  against `fakeKeep`, an `httptest` stub of `/rules`, `/mapping`, `/settings/apikey(s)` and
   `/workflows` that behaves like Keep 0.55.0 (snake_case answers with the extra
   fields and camelCase bodies for rules, a PUT that ignores `groupDescription`
   and one that ignores a mapping rule's `type`, a list of mapping rules without
@@ -301,11 +373,27 @@ Terraform CLI and network, the acceptance tests a Terraform CLI and a Keep.
   the provider's environment fallback, that `api_key` is sensitive, and that the
   key reaches neither a log line nor an error text, even when the server echoes
   it.
+- `api_key_resource_test.go` tests `keep_api_key` against the `/settings/apikey(s)`
+  part of the fake (`fake_api_key_test.go`: the id is the name without spaces, a
+  deleted key's name stays taken, PUT answers a new secret, the list leaves out
+  system and deleted keys). It drives the provider through the protocol
+  Terraform speaks (validate, plan, apply, read, import), without a terraform
+  binary, so it checks what a plan shows: the secret is kept and the second
+  plan is empty, a new `regenerate_version` is an in-place update with a
+  different secret, a change of `name` or `role` a replace, a key missing from
+  the list leaves the state, a 404 on delete is no error, import by name finds
+  the key or says why not, spaces in the name and unknown roles are refused,
+  and neither the provider's key nor any secret reaches a log line or an error
+  text.
 - Acceptance tests (`correlation_rule_acc_test.go`, `mapping_rule_acc_test.go`,
-  `workflow_acc_test.go`, `TF_ACC=1`): create, import by id, in-place update,
-  empty plan, destroy. They create rules, mapping rules and workflows named
+  `workflow_acc_test.go`, `api_key_acc_test.go`, `TF_ACC=1`): create, import by
+  id (by name for API keys), in-place update, empty plan, destroy; for API keys
+  also a sensitive non-empty secret and a `regenerate_version` bump with a
+  changed secret. They create rules, mapping rules, workflows and API keys named
   `tfacc-*` and refuse a non-local `KEEP_ENDPOINT` unless
-  `KEEP_ACC_ALLOW_REMOTE=1`. CI does not run them (no Keep there).
+  `KEEP_ACC_ALLOW_REMOTE=1`. A deleted API key stays in Keep (its name is not
+  reusable), so every run leaves deleted `tfacc-*` rows behind. CI does not run
+  them (no Keep there).
 
 ## CI
 

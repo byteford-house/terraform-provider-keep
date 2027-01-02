@@ -47,7 +47,7 @@ func (p *keepProvider) Metadata(_ context.Context, _ provider.MetadataRequest, r
 
 func (p *keepProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manage the correlation rules, mapping rules and workflows of a Keep (keephq) alert management server through its API (`/rules`, `/mapping` and `/workflows`). Tested against Keep 0.55.0.",
+		Description: "Manage the correlation rules, mapping rules, workflows and API keys of a Keep (keephq) alert management server through its API (`/rules`, `/mapping`, `/workflows` and `/settings/apikey`). Tested against Keep 0.55.0.",
 		Attributes: map[string]schema.Attribute{
 			"endpoint": schema.StringAttribute{
 				Description: "Base URL of the Keep API, for example `https://keep.example.com`, or `https://keep.example.com/v2` when a reverse proxy serves the API under a path; the routes are `<endpoint>/rules`, `<endpoint>/mapping` and `<endpoint>/workflows`. May also be set with the " + envEndpoint + " environment variable.",
@@ -116,7 +116,7 @@ func (p *keepProvider) setting(resp *provider.ConfigureResponse, name string, v 
 }
 
 func (p *keepProvider) Resources(context.Context) []func() resource.Resource {
-	return []func() resource.Resource{NewCorrelationRuleResource, NewMappingRuleResource, NewWorkflowResource}
+	return []func() resource.Resource{NewCorrelationRuleResource, NewMappingRuleResource, NewWorkflowResource, NewAPIKeyResource}
 }
 
 func (p *keepProvider) DataSources(context.Context) []func() datasource.DataSource {
